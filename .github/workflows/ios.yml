@@ -1,0 +1,23 @@
+# Bouwt de iPhone-app van Klanqo op een Mac van GitHub, zonder handtekening. Starten: Actions, "iPhone-app", Run workflow.
+# Het resultaat (Klanqo.ipa) staat onderaan bij de run, onder Artifacts. De server ondertekent hem zelf.
+name: iPhone-app
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  bouwen:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Bouwen
+        run: bash bouw.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Klanqo-ipa
+          path: Klanqo.ipa
+          retention-days: 90

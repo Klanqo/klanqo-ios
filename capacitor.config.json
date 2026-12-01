@@ -1,0 +1,15 @@
+{
+  "appId": "com.klanqo.app",
+  "appName": "Klanqo",
+  "webDir": "www",
+  "server": {
+    "url": "https://klanqo.com/app",
+    "errorPath": "offline.html"
+  },
+  "ios": {
+    "backgroundColor": "#0e0d14",
+    "contentInset": "never",
+    "allowsLinkPreview": false,
+    "webContentsDebuggingEnabled": true
+  }
+}

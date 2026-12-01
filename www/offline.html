@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Klanqo</title>
+<style>
+  :root { --verloop: linear-gradient(135deg, #ff7a59, #ff4f8b 55%, #b33cff); --grijs: #a3a0b5; --kaart: #1a1824; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: #0e0d14; color: #fff; font-family: system-ui, -apple-system, sans-serif;
+         padding: calc(env(safe-area-inset-top, 0px) + 18px) 18px calc(env(safe-area-inset-bottom, 0px) + 120px); }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  .kop { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+  .logo { width: 40px; height: 40px; border-radius: 12px; background: var(--verloop); flex: none; }
+  h1 { font-size: 1.5rem; margin: 0; }
+  .uitleg { color: var(--grijs); font-size: .9rem; margin: 6px 0 18px; line-height: 1.45; }
+  .opnieuw { background: var(--verloop); font-weight: 700; padding: 10px 20px; border-radius: 999px; font-size: .9rem; }
+  h2 { font-size: 1.1rem; margin: 24px 0 8px; }
+  .pl { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 8px 0; }
+  .rij { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 6px 0; }
+  img, .geen { width: 52px; height: 52px; border-radius: 10px; object-fit: cover; background: #282632; flex: none; }
+  .t { min-width: 0; flex: 1; }
+  .titel { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sub { color: var(--grijs); font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .speelt .titel { color: #ff7a59; }
+  .leeg { color: var(--grijs); text-align: center; padding: 40px 10px; line-height: 1.5; }
+  #speler { position: fixed; left: 10px; right: 10px; bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); background: var(--kaart);
+            border: 1px solid #2b2838; border-radius: 18px; padding: 10px 12px; display: flex; align-items: center; gap: 10px; }
+  #speler[hidden] { display: none; }
+  #speler .k { width: 40px; height: 40px; display: grid; place-items: center; font-size: 1.2rem; }
+  #speler .play { background: var(--verloop); border-radius: 50%; }
+</style>
+</head>
+<body>
+<div class="kop"><div class="logo"></div><h1>Klanqo offline</h1></div>
+<p class="uitleg">Geen verbinding met Klanqo. Hieronder staat wat je hebt gedownload; dat werkt ook zonder internet.</p>
+<button class="opnieuw" id="opnieuw">Opnieuw verbinden</button>
+<div id="lijst"></div>
+<div id="speler" hidden>
+  <img id="sHoes" alt=""><div class="t"><div class="titel" id="sTitel"></div><div class="sub" id="sArtiest"></div></div>
+  <button class="k" id="vorige" aria-label="Vorige">&#9198;</button>
+  <button class="k play" id="play" aria-label="Afspelen">&#9654;</button>
+  <button class="k" id="volgende" aria-label="Volgende">&#9197;</button>
+</div>
+<audio id="audio"></audio>
+<script>
+// Leest dezelfde opslag als de app (zie "offline luisteren" in app.js). Werkt op Android en later op iPhone.
+const MAP = 'klanqo-offline';
+const FS = window.Capacitor?.Plugins?.Filesystem;
+const $ = s => document.querySelector(s);
+const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const audio = $('#audio');
+let index = { playlists: {}, nummers: {} }, wachtrij = [], plek = -1, blob = null;
+const hoezen = {};
+
+$('#opnieuw').onclick = () => { location.href = window.KLANQO_URL || 'https://klanqo.com/app'; };
+
+async function lees(pad, tekst) {
+  return (await FS.readFile({ path: `${MAP}/${pad}`, directory: 'DATA', ...(tekst ? { encoding: 'utf8' } : {}) })).data;
+}
+async function hoes(n) {
+  if (!n.hoes) return '';
+  if (!hoezen[n.hoes]) hoezen[n.hoes] = 'data:image/jpeg;base64,' + await lees(n.hoes).catch(() => '');
+  return hoezen[n.hoes];
+}
+
+async function start() {
+  if (FS) { try { index = { playlists: {}, nummers: {}, ...JSON.parse(await lees('index.json', true)) }; } catch {} }
+  const pls = Object.entries(index.playlists).filter(([, p]) => p.ids.length);
+  if (!pls.length) {
+    $('#lijst').innerHTML = '<div class="leeg">Nog niets gedownload. Open een playlist in Klanqo als je internet hebt, tik op ··· en kies <b>Downloaden voor offline</b>.</div>';
+    return;
+  }
+  $('#lijst').innerHTML = '<h2>Gedownloade playlists</h2>' + (await Promise.all(pls.map(async ([id, p]) => {
+    const eerste = index.nummers[p.ids[0]] || {};
+    return `<button class="pl" data-pl="${esc(id)}">${eerste.hoes ? `<img src="${await hoes(eerste)}" alt="">` : '<div class="geen"></div>'}
+      <div class="t"><div class="titel">${esc(p.naam)}</div><div class="sub">${p.ids.length} nummers</div></div></button>`;
+  }))).join('');
+  document.querySelectorAll('[data-pl]').forEach(b => b.onclick = () => toonPlaylist(b.dataset.pl));
+}
+
+async function toonPlaylist(id) {
+  const p = index.playlists[id];
+  const nummers = p.ids.map(i => ({ id: i, ...index.nummers[i] })).filter(n => n.bestand);
+  $('#lijst').innerHTML = `<h2><button id="terug">&#8249;</button> ${esc(p.naam)}</h2>` + (await Promise.all(nummers.map(async (n, i) =>
+    `<button class="rij" data-i="${i}">${n.hoes ? `<img src="${await hoes(n)}" alt="">` : '<div class="geen"></div>'}
+      <div class="t"><div class="titel">${esc(n.titel)}</div><div class="sub">${esc(n.artiest)}</div></div></button>`))).join('');
+  $('#terug').onclick = start;
+  document.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { wachtrij = nummers; speel(Number(b.dataset.i)); });
+}
+
+// Luistertijd bijhouden: na 30 seconden komt het in gespeeld.json, en de app stuurt dat later naar de server.
+let geluisterd = { sid: null, sec: 0, wanneer: null }, vorigeTijd = 0;
+audio.addEventListener('timeupdate', () => {
+  const d = audio.currentTime - vorigeTijd;
+  if (d > 0 && d < 2) geluisterd.sec += d;
+  vorigeTijd = audio.currentTime;
+});
+async function bewaarGeluisterd() {
+  const g = geluisterd;
+  geluisterd = { sid: null, sec: 0, wanneer: null };
+  if (!FS || !g.sid || g.sec < 30) return;
+  let lijst = [];
+  try { lijst = JSON.parse(await lees('gespeeld.json', true)); } catch {}
+  lijst.push({ sid: g.sid, seconden: Math.round(g.sec), wanneer: g.wanneer });
+  try { await FS.writeFile({ path: `${MAP}/gespeeld.json`, directory: 'DATA', encoding: 'utf8', data: JSON.stringify(lijst.slice(-2000)), recursive: true }); } catch {}
+}
+addEventListener('pagehide', bewaarGeluisterd);
+
+async function speel(i) {
+  if (i < 0 || i >= wachtrij.length) return;
+  await bewaarGeluisterd();
+  plek = i;
+  const n = wachtrij[i];
+  const data = await lees(n.bestand);
+  if (blob) URL.revokeObjectURL(blob);
+  blob = URL.createObjectURL(await (await fetch(`data:${n.type || 'audio/mpeg'};base64,${data}`)).blob());
+  audio.src = blob;
+  vorigeTijd = 0;
+  geluisterd = { sid: n.id, sec: 0, wanneer: Math.floor(Date.now() / 1000) };
+  audio.play().catch(() => {});
+  $('#speler').hidden = false;
+  $('#sTitel').textContent = n.titel; $('#sArtiest').textContent = n.artiest;
+  const h = await hoes(n);
+  $('#sHoes').style.visibility = h ? 'visible' : 'hidden';
+  if (h) $('#sHoes').src = h;
+  document.querySelectorAll('.rij').forEach(r => r.classList.toggle('speelt', Number(r.dataset.i) === i));
+}
+$('#play').onclick = () => audio.paused ? audio.play() : audio.pause();
+$('#volgende').onclick = () => speel(plek + 1);
+$('#vorige').onclick = () => audio.currentTime > 3 ? (audio.currentTime = 0) : speel(plek - 1);
+audio.addEventListener('ended', () => speel(plek + 1));
+audio.addEventListener('play', () => { $('#play').innerHTML = '&#10074;&#10074;'; });
+audio.addEventListener('pause', () => { $('#play').innerHTML = '&#9654;'; });
+start();
+</script>
+</body>
+</html>
