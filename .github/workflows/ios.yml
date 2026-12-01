@@ -5,6 +5,8 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+permissions:
+  contents: write
 jobs:
   bouwen:
     runs-on: macos-15-intel
@@ -21,3 +23,10 @@ jobs:
           name: Klanqo-ipa
           path: Klanqo.ipa
           retention-days: 90
+      # ook als bestand in de tak 'app' (makkelijk op te halen met git)
+      - name: In tak 'app' zetten
+        run: |
+          mkdir /tmp/app && cp Klanqo.ipa /tmp/app/ && cd /tmp/app
+          git init -q -b app && git add Klanqo.ipa
+          git -c user.name="Klanqo-bouw" -c user.email="noreply@github.com" commit -qm "Klanqo.ipa van ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" app
