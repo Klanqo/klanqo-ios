@@ -28,4 +28,26 @@ fs.writeFileSync(sb, fs.readFileSync(sb, 'utf8')
     '<color key="backgroundColor" red="0.0549" green="0.0510" blue="0.0784" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>')
   .replace(/<color white="1" alpha="1"[^/]*\/>/, '<color red="0.0549" green="0.0510" blue="0.0784" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>')
   .replace('appearance="light"', 'appearance="dark"'));
+// 3. Pushmeldingen: Apple geeft de iPhone een pushnummer; AppDelegate moet dat doorgeven aan Capacitor.
+// (De rechten "aps-environment" komen uit het ad-hoc-profiel; de server zet ze bij het ondertekenen in de app.)
+const adPad = `${app}/AppDelegate.swift`;
+let ad = fs.readFileSync(adPad, 'utf8');
+if (!ad.includes('capacitorDidRegisterForRemoteNotifications')) {
+  if (!/import Capacitor/.test(ad)) ad = ad.replace('import UIKit', 'import UIKit\nimport Capacitor');
+  const methoden = `
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        NotificationCenter.default.post(name: .capacitorDidRegisterForRemoteNotifications, object: deviceToken)
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        NotificationCenter.default.post(name: .capacitorDidFailToRegisterForRemoteNotifications, object: error)
+    }
+}
+`;
+  const i = ad.lastIndexOf('}');
+  if (i < 0) throw new Error('AppDelegate.swift onleesbaar');
+  ad = ad.slice(0, i).replace(/\s*$/, '\n') + methoden;
+  fs.writeFileSync(adPad, ad);
+}
+if (!fs.readFileSync(adPad, 'utf8').includes('capacitorDidRegisterForRemoteNotifications')) throw new Error('Pushmeldingen: AppDelegate niet aangepast');
 console.log('iPhone-project aangepast');

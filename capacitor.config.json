@@ -11,5 +11,14 @@
     "contentInset": "never",
     "allowsLinkPreview": false,
     "webContentsDebuggingEnabled": true
+  },
+  "plugins": {
+    "PushNotifications": {
+      "presentationOptions": [
+        "badge",
+        "sound",
+        "alert"
+      ]
+    }
   }
 }
